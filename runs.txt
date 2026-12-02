@@ -2,8 +2,10 @@
 # The page's run picker shows each run's W&B name, which ends in the crawl job number.
 crawl-233150      # FineWeb-Edu + fastText page score, cycles 1-9 (crawl 233150)
 crawl-237653      # Common Crawl-style baseline (crawl 239994; the W&B id kept the number of the crawl's first job)
-baseline-148132   # prod chain, cycles 1-9 (crawl 148132)
+baseline-148132   # prod chain, cycles 1-64 (crawl 148132 = cycles 1-9, the only ones in W&B; continuation 148857 = 10-64 from extra.py)
 crawl-259887      # OPIC, Common Crawl per-site limits, quality-weighted cash (crawl 265307 chain); text/HTTP/domain keys from extra.py
 crawl-265639      # OPIC, flat 250 per site, quality-weighted cash; text/HTTP/domain keys from extra.py
 crawl-269821      # OPIC, flat 250 per site, TrustRank-style cash, no page scores; text/HTTP/domain keys from extra.py (chain 269821 + 273854, 44 cycles)
 crawl-271533      # Plain OPIC (no page score), flat 250 per site; text/HTTP/domain keys from extra.py (chain 271533 + 273850, 50 cycles)
+crawl-279280      # OPIC, flat 250 per site, quality-weighted cash with the mapped 1/2 fastText + 1/2 FineWeb-Edu page score; text/HTTP/domain keys from extra.py (46 cycles)
+crawl-282768      # OPIC, flat 250 per site, quality-weighted cash with the fastText percentile alone; text/HTTP/domain keys from extra.py (still crawling)

@@ -101,6 +101,20 @@ const SECTIONS = [
         type: "line", title: "Pages above the DCLM-Baseline threshold", sub: "% of English pages with fastText ≥ 0.018112", unit: "pct",
         series: [{ label: "fastText ≥ 0.018112", per: "text/fasttext_quality_score_ge_0p018112_pct_per_cycle", cum: "text/fasttext_quality_score_ge_0p018112_pct_cumulative" }],
       },
+      // After Jerry's DCLM processing steps 3 + 4 (rules, BFF dedup): the pages that go into the fastText cut (s4_fasttext.py)
+      {
+        type: "line", title: "fastText quality after DCLM rules and dedup (steps 3+4)", sub: "Main-content pages left after Jerry's DCLM-Baseline rules and dedup, before the fastText cut", unit: "score",
+        series: [
+          { label: "Mean", per: "pipeline/fasttext_after_dedup_mean", cum: "pipeline/fasttext_after_dedup_mean_cumulative" },
+          { label: "Median", per: "pipeline/fasttext_after_dedup_median" },
+        ],
+        compareKeep: ["Mean"],
+        foot: "Our scores of the pages his step 5 keeps match the ones it saved to within 0.00001. The two charts above score the crawler's whole-page text of every English page, before any of these steps.",
+      },
+      {
+        type: "line", title: "Pages above the DCLM-Baseline threshold after rules and dedup", sub: "% of the pages left after steps 3+4 with fastText ≥ 0.018112 (what the fastText cut keeps)", unit: "pct",
+        series: [{ label: "fastText ≥ 0.018112", per: "pipeline/above_cut_after_dedup_pct", cum: "pipeline/above_cut_after_dedup_pct_cumulative" }],
+      },
       {
         type: "line", title: "FineWeb-Edu score", sub: "Mean and median over English pages; the band spans p10 to p90", unit: "score",
         series: [
@@ -642,6 +656,8 @@ const RUN_NAMES = {
   "crawl-265639": "OPIC with flat 250",
   "crawl-269821": "TrustRank with flat 250",
   "crawl-271533": "Plain OPIC with flat 250",
+  "crawl-279280": "Mapped ½ + ½ with flat 250",
+  "crawl-282768": "fastText-only with flat 250",
 };
 function runLabel(id) {
   if (RUN_NAMES[id]) return RUN_NAMES[id];
@@ -651,7 +667,16 @@ function runLabel(id) {
 const runsWith = (has) => RUNS.filter((r) => has(r.id)).map((r) => runLabel(r.id));
 
 // Each run keeps one color (its place in the run list) on every chart, whichever runs are compared.
-const runSlot = (id) => (RUNS.findIndex((r) => r.id === id) % 8) + 1;
+// The palette's eight colors are checked only against their neighbors, and some far-apart pairs look alike (slots 5
+// and 8: 265639 and the next run would be pink and coral). So runs after the first seven get a color picked to stand
+// apart from the flat-250 crawls they are compared with (265639 slot 5, 269821 slot 6, 271533 slot 7, and each other),
+// and share it with an older run they are rarely compared with.
+const RUN_SLOT = { "crawl-279280": 4, "crawl-282768": 1 };
+const runSlot = (id) => RUN_SLOT[id] || (RUNS.findIndex((r) => r.id === id) % 8) + 1;
+// A run sharing its color with an older one is also drawn with diamond markers (lines), a dashed outline
+// (histograms) and a diamond swatch.
+const runWraps = (id) => id in RUN_SLOT || RUNS.findIndex((r) => r.id === id) >= 8;
+const runSymbol = (id) => (runWraps(id) ? "diamond" : "circle");
 
 function withData(d, fn) {
   const keep = DATA;
@@ -686,7 +711,7 @@ function buildCompareLine(spec) {
       const at = new Map(r.d.cycles.map((c, i) => [c, got.values[i]]));
       const values = x.map((c) => (at.has(c) ? at.get(c) : null)).map((v) => (s.zeroIsMissing && v === 0 ? null : v));
       const label = runLabel(r.id) + (kept.length > 1 ? ` · ${s.label}` : "") + (view === "cum" && !got.cum ? " (per cycle)" : "");
-      series.push({ label, values, slot: runSlot(r.id), dash: dashes[k % dashes.length] });
+      series.push({ label, values, slot: runSlot(r.id), symbol: runSymbol(r.id), dash: dashes[k % dashes.length] });
     });
     if (!any) missing.push(runLabel(r.id));
   }
@@ -936,7 +961,7 @@ const runData = (id) => (id === state.run ? DATA : LOADED.get(id));
 const shownRuns = () => [state.run, ...comparedRuns()];
 const DASHES = ["solid", "dot", "dash", "dashdot"];
 const runSwatch = (id) => {
-  const s = html("span", { class: "swatch" });
+  const s = html("span", { class: runWraps(id) ? "swatch swatch-wrap" : "swatch" });
   s.style.background = `var(--s${runSlot(id)})`;
   return s;
 };
@@ -1013,7 +1038,7 @@ function buildCompareHist(spec) {
   const name = (g) => `${runLabel(g.id)}${g.cum ? "" : state.view === "cum" ? " (cycle only)" : ""}`;
   const [first, ...rest] = same;
   const series = { label: name(first), values: toPct(first.h), slot: runSlot(first.id) };
-  const refs = rest.map((g) => ({ label: name(g), values: toPct(g.h), slot: runSlot(g.id) }));
+  const refs = rest.map((g) => ({ label: name(g), values: toPct(g.h), slot: runSlot(g.id), dash: runWraps(g.id) ? "dash" : "solid" }));
   const missing = shownRuns().filter((id) => !same.some((g) => g.id === id)).map(runLabel);
   const width = +(bins[0].hi - bins[0].lo).toFixed(4);
   return {
@@ -1057,7 +1082,7 @@ function buildCompareXLine(spec) {
     }
     got.lines.forEach((l, k) => {
       const label = runLabel(id) + (got.lines.length > 1 ? ` · ${l.s.label}` : "");
-      series.push({ label, values: l.values, x: got.x, slot: runSlot(id), dash: DASHES[k % DASHES.length] });
+      series.push({ label, values: l.values, x: got.x, slot: runSlot(id), symbol: runSymbol(id), dash: DASHES[k % DASHES.length] });
       got.x.forEach((xv, i) => rows.push([runLabel(id), l.s.label, cell(xv, F.num), cell(l.values[i], tableFmt(spec.unit))]));
     });
   }
@@ -1223,11 +1248,15 @@ function renderHeader() {
 function renderFilters() {
   const runSel = document.getElementById("f-run");
   runSel.textContent = "";
-  // Run names end in the crawl job number the team goes by; the W&B id is only added to tell same-named runs apart.
-  const sameName = (r) => RUNS.filter((o) => o.name === r.name).length > 1;
+  // The picker shows the short names the charts use (RUN_NAMES): the W&B names of the flat-250 quality crawls share a
+  // long start and cut off alike in the closed picker. The W&B name, which ends in the crawl job number, is on hover;
+  // the W&B id is only added to tell same-named runs apart.
+  const sameName = (r) => RUNS.filter((o) => runLabel(o.id) === runLabel(r.id)).length > 1;
+  const pickName = (r) => (sameName(r) ? `${runLabel(r.id)} (${r.id})` : runLabel(r.id));
   for (const r of RUNS) {
-    runSel.append(html("option", { value: r.id, selected: r.id === state.run, text: sameName(r) ? `${r.name} (${r.id})` : r.name }));
+    runSel.append(html("option", { value: r.id, selected: r.id === state.run, text: pickName(r), title: r.name }));
   }
+  runSel.title = (RUNS.find((r) => r.id === state.run) || {}).name || "";
   const cycleSel = document.getElementById("f-cycle");
   cycleSel.textContent = "";
   // Only cycles with the full metrics: newer ones have just the wall-clock keys, which the Speed charts show anyway.
@@ -1245,9 +1274,7 @@ function renderFilters() {
       state.compare = box.checked ? [...state.compare, r.id] : state.compare.filter((id) => id !== r.id);
       loadCompared();
     });
-    const swatch = html("span", { class: "swatch" });
-    swatch.style.background = `var(--s${runSlot(r.id)})`;
-    list.append(html("label", { class: "compare-item" }, box, swatch, html("span", { text: r.name })));
+    list.append(html("label", { class: "compare-item", title: r.name }, box, runSwatch(r.id), html("span", { text: pickName(r) })));
   }
   const n = comparedRuns().length;
   document.getElementById("f-compare-label").textContent = n ? `${n} run${n > 1 ? "s" : ""}` : "off";
@@ -1624,8 +1651,8 @@ function renderJunk() {
     const v = d && d.metrics[key];
     return i < 0 || !v ? null : v[i] ?? null;
   };
-  const compare = comparedRuns().map((id) => ({ id, label: runLabel(id), slot: runSlot(id) }));
-  return Junk.render({ run: state.run, label: runLabel(state.run), slot: runSlot(state.run), cycle: state.cycle, cum: state.view === "cum",
+  const compare = comparedRuns().map((id) => ({ id, label: runLabel(id), slot: runSlot(id), symbol: runSymbol(id) }));
+  return Junk.render({ run: state.run, label: runLabel(state.run), slot: runSlot(state.run), symbol: runSymbol(state.run), cycle: state.cycle, cum: state.view === "cum",
     valueAt, valueAtRun, compare, exact, button, schedule: (host, draw) => schedule(host, draw, lazy), rerender });
 }
 
@@ -1941,6 +1968,16 @@ function sourceNote(d, keys) {
   const used = keys.filter((k) => d.extraKeySet.has(k));
   const filled = keys.filter((k) => d.filledFrom && k in d.filledFrom);
   if (!used.length && !filled.length) return "";
+  const fastTextAfterDedup = used.length && used.every((k) => k.startsWith("pipeline/fasttext_"));
+  const aboveCut = used.length && used.every((k) => k.startsWith("pipeline/above_cut_"));
+  if (fastTextAfterDedup || aboveCut) {
+    const part = d.pipelinePartial || [];
+    return (fastTextAfterDedup
+      // s4_fasttext.py: our scores of the pages his steps 3+4 leave, a sample of shards
+      ? "scored by us from Jerry's pretraining pipeline: every 10th shard of each cycle, the pages left after his English filter, DCLM-Baseline rules and dedup, with his step 5's fastText model and text preparation (main-content text, no language gate)."
+      : "counted from Jerry's pretraining pipeline: his fastText step's own count of the pages it took in (left after his English filter, DCLM-Baseline rules and dedup) and kept, over every page of the cycle.")
+      + (part.length ? ` His pipeline holds only a small part of cycle${part.length > 1 ? "s" : ""} ${part.join(" and ")}, so ${part.length > 1 ? "they have" : "it has"} no per-cycle values; ${part.length > 1 ? "their" : "its"} pages still count in the cumulative view.` : "");
+  }
   if (used.some((k) => k.startsWith("pipeline/"))) {
     const part = d.pipelinePartial || [];
     const partNote = part.length

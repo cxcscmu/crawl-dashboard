@@ -440,6 +440,10 @@ const Junk = (() => {
         cw: "The page score is the average of the two percentiles, the combined score 233150 ranks by." } },
     { key: "priority", title: "Junk share by priority", x: { own: "Priority percentile within the cycle", cw: "Priority percentile within the cycle" }, foot: { own: "", cw: "" } },
   ];
+  // Runs that rank by another page score: the junk tab's page score is the same ½ + ½ percentile score for every run.
+  const OWN_PAGE_SCORE = { "crawl-279280": "½ fastText + ½ FineWeb-Edu, each mapped to 0–1 by fixed anchors", "crawl-282768": "the fastText percentile alone" };
+  const ownScoreNote = (run) => (OWN_PAGE_SCORE[run]
+    ? `This crawl ranks by a different page score (${OWN_PAGE_SCORE[run]}); the one here is the same for every run, so runs compare.` : "");
   // The selected high score in a few words, and each group's label (the "high" ones say the cutoff they use).
   function hiShort(I) {
     const x = cutOf(I);
@@ -515,7 +519,10 @@ const Junk = (() => {
       const el = document.getElementById(id);
       if (el) el.focus();
     };
-    const notReady = () => html("p", { class: "empty", text: !sampled ? `No sampled pages for ${where.toLowerCase()} in this view (sampled cycles ${I.cycles[0]}–${last}).`
+    // empty_cycles: cycles whose crawl fetched nothing (prod's cycle 53: its fetch, parse and WARC files are empty)
+    const notReady = () => html("p", { class: "empty", text: !sampled ? ((I.empty_cycles || []).includes(N) && !cum
+        ? `Cycle ${N} fetched nothing: the crawl's fetch, parse and WARC files for it are empty, so there are no pages to check.`
+        : `No sampled pages for ${where.toLowerCase()} in this view (sampled cycles ${I.cycles[0]}–${last}).`)
       : P === undefined ? "Loading the pages…" : "The page sample for this choice couldn't be loaded." });
 
     // The text switch runs the whole section; the main-content view also picks whose scores
@@ -799,8 +806,8 @@ const Junk = (() => {
           return tx.map((c) => (m.has(c) ? m.get(c) : null));
         };
         tseries = [
-          ...groups.map(([g, label], k) => ({ label: `${ctx.label} · ${label.toLowerCase()}`, slot: ctx.slot, dash: k ? "dot" : "solid", values: onX(tr.cycles, tr[g]) })),
-          ...cmpTrend.map(({ c, t }) => ({ label: `${c.label} · ${sel.view === "nutch" ? "random" : "sampled"} pages`, slot: c.slot, values: onX(t.cycles, t.random) })),
+          ...groups.map(([g, label], k) => ({ label: `${ctx.label} · ${label.toLowerCase()}`, slot: ctx.slot, symbol: ctx.symbol, dash: k ? "dot" : "solid", values: onX(tr.cycles, tr[g]) })),
+          ...cmpTrend.map(({ c, t }) => ({ label: `${c.label} · ${sel.view === "nutch" ? "random" : "sampled"} pages`, slot: c.slot, symbol: c.symbol, values: onX(t.cycles, t.random) })),
         ];
       }
       box.append(card({
@@ -848,7 +855,8 @@ const Junk = (() => {
         draw: (h) => Charts.line(h, { name: b.title, x: BANDS, series, unit: "pct", fmt: F.pct, height: 270, legend: false, xTitle: b.x[scale] }),
         table: () => ({ columns: ["Band", ...(from ? [`${HI_SCORES[b.key]} from`] : []), "Junk", "Pages sampled"],
           rows: BANDS.map((band, i) => [band, ...(from ? [from[i]] : []), pct(vals[i]), F.count(vals.n[i])]) }),
-        foot: [b.key === "priority" ? prioFoot : b.foot[scale], "Bands with fewer than 30 sampled pages show no value."].filter(Boolean).join(" "),
+        foot: [b.key === "priority" ? prioFoot : b.foot[scale], b.key === "combined" ? ownScoreNote(ctx.run) : "",
+          "Bands with fewer than 30 sampled pages show no value."].filter(Boolean).join(" "),
       }));
     }
 

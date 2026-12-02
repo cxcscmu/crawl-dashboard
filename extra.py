@@ -105,12 +105,25 @@ def domain_tables(path):
     d = d[d.scored > 0]
     if not len(d):
         return {}
-    cols = ("domain", "English scored pages", "FineWeb-Edu mean", "fastText quality mean", "combined mean")
-    row = lambda x: (x.domain, int(x.scored), round(float(x.edu_mean), 4), round(float(x.dclm_mean), 4), round(float(x.score_mean), 4))
+    # Prod's crawler stored its fastText score only as the page score (its page score is fastText alone; SegmentScoreStats
+    # reads it from nutch.crawl.score), so the fastText mean is the page score's, as prod's own W&B table has it. It stored
+    # no FineWeb-Edu, so prod's tables have no FineWeb-Edu column and no FineWeb-Edu ranking, like its W&B ones.
+    if d.dclm_mean.isna().all():
+        d = d.assign(dclm_mean=d.score_mean)
+    has_edu = bool(d.edu_mean.notna().any())
+    num = lambda v: None if pd.isna(v) else round(float(v), 4)
+    if has_edu:
+        cols = ("domain", "English scored pages", "FineWeb-Edu mean", "fastText quality mean", "combined mean")
+        row = lambda x: (x.domain, int(x.scored), num(x.edu_mean), num(x.dclm_mean), num(x.score_mean))
+    else:
+        cols = ("domain", "English scored pages", "fastText quality mean", "combined mean")
+        row = lambda x: (x.domain, int(x.scored), num(x.dclm_mean), num(x.score_mean))
     by_pages = d.sort_values("scored", ascending=False).head(50)
-    by_edu = d[d.scored >= 20].sort_values("edu_mean", ascending=False).head(50)  # Jerry's cut: 20+ English pages
-    return {"text/top_domains_by_pages": cl.table(cols, [row(x) for x in by_pages.itertuples()]),
-            "text/top_domains_by_fineweb_edu": cl.table(cols, [row(x) for x in by_edu.itertuples()])}
+    out = {"text/top_domains_by_pages": cl.table(cols, [row(x) for x in by_pages.itertuples()])}
+    if has_edu:
+        by_edu = d[d.scored >= 20].sort_values("edu_mean", ascending=False).head(50)  # Jerry's cut: 20+ English pages
+        out["text/top_domains_by_fineweb_edu"] = cl.table(cols, [row(x) for x in by_edu.itertuples()])
+    return out
 
 
 RANKS = [("top10", "Top 10", 1, 10), ("11_100", "11–100", 11, 100), ("101_1k", "101–1,000", 101, 1000),
@@ -235,6 +248,48 @@ def pipeline_rows(run_id, max_cycle=None):
     return rows, partial
 
 
+def s4ft_rows(run_id, max_cycle=None, partial=()):
+    """fastText quality after DCLM processing steps 3 + 4 (Jerry's rules and BFF dedup; s4_fasttext.py on the cluster):
+    the mean / median score of the pages left and the mean of the pages kept (>= 0.018112), from every 10th shard of
+    each cycle, and the share at or above the training cut, exact from his step-5 stats. Per cycle and cumulative.
+    Cycles Jerry's runs hold only a sliver of (pipeline_rows' partial) keep only their cumulative keys."""
+    path = f"{HOME}/s4ft/{run_id}.json"
+    if not os.path.exists(path):
+        return {}
+    r = json.load(open(path))
+    # The share at or above the cut is exact where Jerry's step-5 stats exist (pie_counts: pages in = after dedup,
+    # pages out = kept); the sample's share only stands in for cycles without them.
+    pie_path = f"{HOME}/pie/{run_id}.json"
+    pie = json.load(open(pie_path))["cycles"] if os.path.exists(pie_path) else {}
+    rows, n, s, kept_n, kept_s, ad, kp = {}, 0, 0.0, 0, 0.0, 0, 0
+    for c in sorted(int(x) for x in r["cycles"]):
+        if max_cycle and c > max_cycle:
+            continue
+        v = r["cycles"][str(c)]
+        a = v["above_cut_pct"] / 100 * v["pages"]
+        n += v["pages"]
+        s += v["mean"] * v["pages"]
+        if v.get("mean_kept") is not None:
+            kept_n += a
+            kept_s += v["mean_kept"] * a
+        p = pie.get(str(c)) or {}
+        if p.get("after_dedup") and p.get("kept") is not None:
+            ad, kp = ad + p["after_dedup"], kp + p["kept"]
+            above_pct = 100 * p["kept"] / p["after_dedup"]
+        else:
+            ad, kp = ad + v["pages"], kp + a
+            above_pct = v["above_cut_pct"]
+        m = {"pipeline/fasttext_after_dedup_mean": v["mean"], "pipeline/fasttext_after_dedup_median": v["median"],
+             "pipeline/above_cut_after_dedup_pct": above_pct, "pipeline/fasttext_kept_mean": v.get("mean_kept"),
+             "pipeline/fasttext_after_dedup_mean_cumulative": s / n,
+             "pipeline/above_cut_after_dedup_pct_cumulative": 100 * kp / ad,
+             "pipeline/fasttext_kept_mean_cumulative": kept_s / kept_n if kept_n else None}
+        if c in partial:
+            m = {k: x for k, x in m.items() if k.endswith("_cumulative")}
+        rows[c] = m
+    return rows
+
+
 TEXT_SCORE_KEYS = ("text/fasttext_quality", "text/fineweb_edu")   # from a page sample, only the score keys are valid
 
 # Keys that carry state from the cycles before (running totals, "new" = not seen before): once a cycle of their family
@@ -341,11 +396,16 @@ def build(run_id, prefix, only=None, text_prefix=None, text_note=None, override=
             m = cl.text_metrics(s, Path("/nonexistent"), tst, None)
             rows.setdefault(c, {}).update({k: v for k, v in m.items() if k.startswith(TEXT_SCORE_KEYS)})
 
-    # Jerry's pipeline counts, for the cycles the run's W&B export has
+    # Jerry's pipeline counts, for the cycles the run has on the page: its W&B export's and our own reads' (Jerry's runs
+    # can hold cycles past both; prod's W&B run stops at cycle 9 while our reads of its continuation go on to 64)
     wc = wandb_cycles(run_id)
-    prows, partial = pipeline_rows(run_id, max(wc) if wc else None) or ({}, [])
+    last = max([*(wc or []), *rows]) if (wc or rows) else None
+    prows, partial = pipeline_rows(run_id, last) or ({}, [])
     for c, m in prows.items():
         rows.setdefault(c, {}).update(m)
+    # fastText quality after the pipeline's rules and dedup (steps 3 + 4), for the same cycles
+    for c, m in s4ft_rows(run_id, last, set(partial)).items():
+        rows.setdefault(c, {}).update({k: x for k, x in m.items() if x is not None})
     cs = sorted(rows)
 
     # a 1-in-10 sample sees fewer rare languages, so the count of languages detected would read low

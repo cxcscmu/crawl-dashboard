@@ -280,6 +280,11 @@ const Raw = (() => {
     if (!R) return box;
     const cycle = R.cycles.includes(ctx.cycle) ? ctx.cycle : R.cycles.at(-1);
     const S = R.summary[cycle];
+    // A cycle the crawl fetched nothing in (prod's cycle 53: its fetch, parse and WARC files are empty) has only its
+    // fetch-list counts; the others are 0.
+    const C0 = ["f_success", "f_redir", "f_gone", "f_retry", "cdx200", "cdx_other", "parse_pages", "parse_scored", "pairs"];
+    const fetchedNothing = S.counts.list_urls > 0 && C0.every((k) => S.counts[k] == null || S.counts[k] === 0);
+    if (fetchedNothing) S.counts = { ...Object.fromEntries(C0.map((k) => [k, 0])), ...S.counts };
     const U = S.url_level;
     const hasPriority = S.spearman_pages != null;
     const series = (f) => R.cycles.map((c) => f(R.summary[c], c) ?? null);
@@ -293,6 +298,7 @@ const Raw = (() => {
     const everyDomain = !!(fullDom.get(domKey) || {}).done;
 
     box.append(html("p", { class: "blurb", text: `Cycle ${cycle} of ${ctx.label || R.label}, cycles ${R.cycles[0]}–${R.cycles.at(-1)} read. ` + (cycle !== ctx.cycle ? `(Cycle ${ctx.cycle} hasn't been read from the raw data.) ` : "") +
+      (fetchedNothing ? `This cycle fetched nothing: the crawl's fetch, parse and WARC files for it are empty, so everything past its fetch list is 0. ` : "") +
       (everyDomain ? "Domain rows cover every domain with 3 or more pages in the cycle (the full copy on Hugging Face)." : R.domain_rows || "Domain rows cover domains with 3 or more pages in the cycle.") +
       (RF ? " Example pages with their text, and every domain on request, come from the full copy on Hugging Face (cx-cmu/crawl-pretrain, dashboard-raw-data/)."
         : R.examples_left_out ? " Example pages with their text are left out of this version, to keep the site within GitHub's size limit; every number here still counts every page."

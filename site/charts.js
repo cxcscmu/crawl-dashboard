@@ -227,7 +227,8 @@ const Charts = (() => {
         y: s.values,
         connectgaps: false,
         line: { color: c, width: 2, dash: s.dash || "solid" },
-        marker: { color: c, size: dotSizes(s.values), line: { color: p.surface, width: 2 } },
+        // symbol: a run past the eighth reuses a color, so it also gets its own marker shape
+        marker: { color: c, size: dotSizes(s.values), symbol: s.symbol || "circle", line: { color: p.surface, width: 2 } },
         customdata: s.values.map(fmt),
         hovertemplate: `%{customdata}  ${s.label}<extra></extra>`,
       });
@@ -351,7 +352,7 @@ const Charts = (() => {
         name: ref.label,
         x: [...starts, spec.bins[last].hi],
         y,
-        line: { shape: "hv", color: p.slot(ref.slot), width: 2 },
+        line: { shape: "hv", color: p.slot(ref.slot), width: 2, dash: ref.dash || "solid" },
         customdata: y.map((v, j) => [spec.fmt(v), ranges[Math.min(j, last)]]),
         hovertemplate: `%{customdata[0]}  ${ref.label}<extra></extra>`,
       });

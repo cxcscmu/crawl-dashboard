@@ -340,6 +340,8 @@ figure.card, #sections { scroll-margin-top: calc(var(--filter-height, 64px) + 24
 .compare-item { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; color: var(--ink); cursor: pointer; line-height: 1.35; }
 .compare-item input { margin-top: 2px; flex: none; }
 .compare-item .swatch { flex: none; width: 12px; height: 12px; margin-top: 3px; border-radius: 3px; }
+/* a run past the eighth reuses a color: its swatch is a diamond, as its chart markers */
+.swatch.swatch-wrap { border-radius: 1px; transform: rotate(45deg) scale(0.85); }
 .meta { gap: 8px 16px; }
 .cycle-summary { border-bottom: 1px solid var(--border); }
 .cycle-summary[open] { padding-bottom: 18px; }
