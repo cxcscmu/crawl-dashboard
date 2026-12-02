@@ -649,15 +649,16 @@ function emptyCard(spec, reason) {
 // Short names for legends, badges and notes, from what each run does; the run picker keeps the full W&B description.
 // A run not listed here falls back to the start of its W&B name.
 const RUN_NAMES = {
-  "crawl-233150": "Score-ordered",
-  "crawl-237653": "CC-style baseline",
-  "baseline-148132": "Prod fastText",
-  "crawl-259887": "OPIC with CC limits",
-  "crawl-265639": "OPIC with flat 250",
-  "crawl-269821": "TrustRank with flat 250",
-  "crawl-271533": "Plain OPIC with flat 250",
-  "crawl-279280": "Mapped ½ + ½ with flat 250",
-  "crawl-282768": "fastText-only with flat 250",
+  // The names Jerry's reports use (11-19, monthly); the two crawls of 11-26 follow the same pattern
+  "crawl-233150": "Baseline Crawl4LLM re-run",
+  "crawl-237653": "Baseline CC",
+  "baseline-148132": "Baseline Crawl4LLM",
+  "crawl-259887": "Quality OPIC + harmonic",
+  "crawl-265639": "Quality OPIC + 250",
+  "crawl-269821": "TrustRank OPIC + 250",
+  "crawl-271533": "Plain OPIC + 250",
+  "crawl-279280": "Quality OPIC + 250, mapped score",
+  "crawl-282768": "Quality OPIC + 250, fastText only",
 };
 function runLabel(id) {
   if (RUN_NAMES[id]) return RUN_NAMES[id];
