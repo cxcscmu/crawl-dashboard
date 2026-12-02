@@ -8,4 +8,4 @@ crawl-265639      # OPIC, flat 250 per site, quality-weighted cash; text/HTTP/do
 crawl-269821      # OPIC, flat 250 per site, TrustRank-style cash, no page scores; text/HTTP/domain keys from extra.py (chain 269821 + 273854, 44 cycles)
 crawl-271533      # Plain OPIC (no page score), flat 250 per site; text/HTTP/domain keys from extra.py (chain 271533 + 273850, 50 cycles)
 crawl-279280      # OPIC, flat 250 per site, quality-weighted cash with the mapped 1/2 fastText + 1/2 FineWeb-Edu page score; text/HTTP/domain keys from extra.py (46 cycles)
-crawl-282768      # OPIC, flat 250 per site, quality-weighted cash with the fastText percentile alone; text/HTTP/domain keys from extra.py (still crawling)
+crawl-282768      # OPIC, flat 250 per site, quality-weighted cash with the fastText percentile alone; text/HTTP/domain keys from extra.py (45 cycles)

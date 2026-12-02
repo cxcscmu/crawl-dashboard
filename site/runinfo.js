@@ -99,7 +99,7 @@ window.RUN_INFO = {
     perCycle: "Up to 8M URLs, no ramp.",
     seeds: "The same seeds, seed scores and sitemap slice as Quality OPIC + 250.",
     fetching: "12 VMs with 71 fetch tasks, a 28-minute fetch window, the same fetch cache.",
-    cycles: "Still crawling. It stops by itself once its crawled documents match Baseline CC's cycles 1–55 (241,192,506).",
+    cycles: "45 cycles in one job, which stopped by itself once its crawled documents matched Baseline CC's cycles 1–55 (241,192,506).",
     config: "opic_quality_ft_250_limits_50",
   },
 };
