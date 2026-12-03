@@ -367,12 +367,25 @@ def build(run_id, prefix, only=None, text_prefix=None, text_note=None, override=
             m.update(domain_tables(f"{HOME}/v2/{prefix}-c{c}/domains.tsv.gz"))
         m.update(rank_buckets(doms, f"{HOME}/v2/{prefix}-c{c}/domains.tsv.gz"))
         k = counts(f"{HOME}/v2/{prefix}-c{c}/counts.tsv")
+        # pages fetched: the fetcher's success count, as the crawl logs it to W&B (wall/pages; equal on prod's cycles
+        # 8-9). The summary tile falls back on it where W&B has none (prod 10-64, the CC-style crawl 185-236). A cycle
+        # that fetched nothing has only its fetch-list count (prod's 53): 0.
+        if k.get("list_urls"):
+            m["fetch/pages"] = k.get("f_success", 0)
         if k.get("pairs") and k.get("parse_scored"):
             m["frontier/priority_vs_page_score_spearman"] = k["x_spearman_prio_score_e6"] / 1e6
             m["frontier/priority_vs_page_score_pearson"] = k["x_pearson_prio_score_e6"] / 1e6
         if only:  # a run that logs the rest to W&B: keep just these keys
             m = {k: v for k, v in m.items() if any(k.startswith(o) for o in only)}
         rows[c] = m
+
+    # the running total of pages fetched, up to the first cycle without an extract
+    tot = 0
+    for c in cs:
+        if "fetch/pages" not in rows[c]:
+            break
+        tot += rows[c]["fetch/pages"]
+        rows[c]["fetch/pages_cumulative"] = tot
 
     # after the first cycle a family has no input for, its running totals are wrong: leave them out from there
     gaps = {}

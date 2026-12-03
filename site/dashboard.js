@@ -17,10 +17,11 @@ const { html, formats: F } = Charts;
 // run logs it). A tile with only per stays per cycle in both views; its scope label says so.
 const KPIS = [
   // wall/ and fetch/ hold the same running total; wall/ is the one every run has (the prod baseline has no fetch/
-  // total, and crawl 239994's fetch/ total repeats cycle 1 at cycle 2).
+  // total, and crawl 239994's fetch/ total repeats cycle 1 at cycle 2). W&B's wall/ first, cycle by cycle; fetch/pages
+  // then fills the cycles W&B has none for with our count from the crawl (prod 10-64, the CC-style crawl 185-236).
   {
-    label: "Pages fetched", per: ["fetch/pages", "wall/pages"], cum: ["wall/pages_cumulative", "fetch/pages_cumulative"], unit: "count", good: "up",
-    cumAdded: { key: ["fetch/pages", "wall/pages"], text: "this cycle" },
+    label: "Pages fetched", per: ["wall/pages", "fetch/pages"], cum: ["wall/pages_cumulative", "fetch/pages_cumulative"], unit: "count", good: "up",
+    cumAdded: { key: ["wall/pages", "fetch/pages"], text: "this cycle" },
   },
   { label: "fastText quality, mean", per: "text/fasttext_quality_score_mean_per_cycle", cum: "text/fasttext_quality_score_mean_cumulative", unit: "score", good: "up" },
   { label: "Pages ≥ DCLM threshold", per: "text/fasttext_quality_score_ge_0p018112_pct_per_cycle", cum: "text/fasttext_quality_score_ge_0p018112_pct_cumulative", unit: "pct", good: "up" },
@@ -344,7 +345,7 @@ const SECTIONS = [
         type: "line", title: "Fetch attempts and pages fetched", unit: "count",
         series: [
           { label: "Attempts", per: "fetch/attempts", cum: "fetch/attempts_cumulative" },
-          { label: "Pages fetched", per: "fetch/pages", cum: ["wall/pages_cumulative", "fetch/pages_cumulative"] },
+          { label: "Pages fetched", per: ["wall/pages", "fetch/pages"], cum: ["wall/pages_cumulative", "fetch/pages_cumulative"] },
         ],
       },
       {
@@ -543,7 +544,14 @@ let closeDrawer = null;
 
 const has = (v) => Array.isArray(v) && v.some((x) => x != null);
 // A key can be a list of names for the same metric, when runs logged it under different names; the first one wins.
-const metric = (key) => (Array.isArray(key) ? key.map(metric).find(Boolean) : key && DATA.metrics[key]) || null;
+// Several names are taken cycle by cycle, the first that has a value in each: W&B's own count where it logged one,
+// ours from the crawl for the cycles W&B has none (prod's pages fetched after cycle 9).
+const metric = (key) => {
+  if (!Array.isArray(key)) return (key && DATA.metrics[key]) || null;
+  const all = key.map(metric).filter(Boolean);
+  if (all.length < 2) return all[0] || null;
+  return all[0].map((_, i) => all.map((s) => s[i]).find((v) => v != null) ?? null);
+};
 const cycleIndex = () => DATA.cycles.indexOf(state.cycle);
 const cell = (v, fmt) => (v == null || v === "" ? "—" : fmt(v));
 const tableFmt = (unit) => (unit === "count" ? F.int : F[unit]);
