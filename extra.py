@@ -36,7 +36,8 @@ import crawl_logger as cl  # noqa: E402
 
 OUT = Path(__file__).resolve().parent / "site" / "data" / "raw"
 TABLE_KEYS = {"domains/score_by_rank", "domains/top_domains", "domains/top_domains_cumulative", "domains/top_new_domains", "text/languages",
-              "text/languages_cumulative", "fetch/top_failing_domains", "text/top_domains_by_pages", "text/top_domains_by_fineweb_edu"}
+              "text/languages_cumulative", "fetch/top_failing_domains", "text/top_domains_by_pages", "text/top_domains_by_fineweb_edu",
+              "text/fasttext_score_bins", "text/fasttext_score_bins_cumulative"}
 
 
 def cycles(pattern):
@@ -290,6 +291,25 @@ def s4ft_rows(run_id, max_cycle=None, partial=()):
     return rows
 
 
+def score_bin_rows(run_id):
+    """English pages per fastText score range (score_bins.py on the cluster: the random part of the whole-page junk
+    sample), per cycle and cumulative, as tables for the fastText distribution chart: ranges that follow the score's
+    scale (over half the whole-page scores are exactly 0), the training cut as an edge."""
+    path = f"{HOME}/score_bins/{run_id}.json"
+    if not os.path.exists(path):
+        return {}
+    r = json.load(open(path))
+    cols = ("fastText score", "share %", "pages sampled")
+    table = lambda n: cl.table(cols, [(lab, round(100 * k / max(1, sum(n)), 2), k) for lab, k in zip(r["bins"], n)])
+    rows, tot = {}, [0] * len(r["bins"])
+    for c in sorted(int(x) for x in r["cycles"]):
+        n = r["cycles"][str(c)]
+        tot = [a + b for a, b in zip(tot, n)]
+        if sum(n):
+            rows[c] = {"text/fasttext_score_bins": table(n), "text/fasttext_score_bins_cumulative": table(tot)}
+    return rows
+
+
 TEXT_SCORE_KEYS = ("text/fasttext_quality", "text/fineweb_edu")   # from a page sample, only the score keys are valid
 
 # Keys that carry state from the cycles before (running totals, "new" = not seen before): once a cycle of their family
@@ -419,6 +439,10 @@ def build(run_id, prefix, only=None, text_prefix=None, text_note=None, override=
     # fastText quality after the pipeline's rules and dedup (steps 3 + 4), for the same cycles
     for c, m in s4ft_rows(run_id, last, set(partial)).items():
         rows.setdefault(c, {}).update({k: x for k, x in m.items() if x is not None})
+    # fastText score distribution, from the whole-page junk sample
+    for c, m in score_bin_rows(run_id).items():
+        if c in rows:
+            rows[c].update(m)
     cs = sorted(rows)
 
     # a 1-in-10 sample sees fewer rare languages, so the count of languages detected would read low

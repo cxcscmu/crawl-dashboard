@@ -102,6 +102,14 @@ const SECTIONS = [
         type: "line", title: "Pages above the DCLM-Baseline threshold", sub: "% of English pages with fastText ≥ 0.018112", unit: "pct",
         series: [{ label: "fastText ≥ 0.018112", per: "text/fasttext_quality_score_ge_0p018112_pct_per_cycle", cum: "text/fasttext_quality_score_ge_0p018112_pct_cumulative" }],
       },
+      // fastText score distribution (score_bins.py): ranges that follow the score's scale, since over half the whole-page
+      // scores are exactly 0 and equal-width bins put 91-97% of pages in the first one
+      {
+        type: "bars", title: "fastText score distribution", sub: "% of English pages in each score range",
+        table: "text/fasttext_score_bins", tableCum: "text/fasttext_score_bins_cumulative", label: "fastText score", value: "share %", unit: "pct",
+        labelHead: "fastText score", valueHead: "Share of English pages", extras: [{ col: "pages sampled", head: "Pages sampled", unit: "count" }], allRows: true,
+        foot: "fastText gives the chance a page reads like DCLM's good examples. For most pages it is tiny, and the crawler stores it to 6 decimals, so it reads 0.",
+      },
       // After Jerry's DCLM processing steps 3 + 4 (rules, BFF dedup): the pages that go into the fastText cut (s4_fasttext.py)
       {
         type: "line", title: "fastText quality after DCLM rules and dedup (steps 3+4)", sub: "Main-content pages left after Jerry's DCLM-Baseline rules and dedup, before the fastText cut", unit: "score",
@@ -667,6 +675,7 @@ const RUN_NAMES = {
   "crawl-271533": "Plain OPIC + 250",
   "crawl-279280": "Quality OPIC + 250, mapped score",
   "crawl-282768": "Quality OPIC + 250, fastText only",
+  "crawl-282769": "Quality OPIC + adaptive caps, mapped score",
 };
 function runLabel(id) {
   if (RUN_NAMES[id]) return RUN_NAMES[id];
@@ -680,7 +689,7 @@ const runsWith = (has) => RUNS.filter((r) => has(r.id)).map((r) => runLabel(r.id
 // and 8: 265639 and the next run would be pink and coral). So runs after the first seven get a color picked to stand
 // apart from the flat-250 crawls they are compared with (265639 slot 5, 269821 slot 6, 271533 slot 7, and each other),
 // and share it with an older run they are rarely compared with.
-const RUN_SLOT = { "crawl-279280": 4, "crawl-282768": 1 };
+const RUN_SLOT = { "crawl-279280": 4, "crawl-282768": 1, "crawl-282769": 3 };   // crawl 3: apart from its control 279280 (4)
 const runSlot = (id) => RUN_SLOT[id] || (RUNS.findIndex((r) => r.id === id) % 8) + 1;
 // A run sharing its color with an older one is also drawn with diamond markers (lines), a dashed outline
 // (histograms) and a diamond swatch.
@@ -914,6 +923,7 @@ function buildBars(spec) {
   return {
     sub: [spec.sub, spec.allRows ? scope : `${scope}, top ${Math.min(limit, rows.length)} of ${rows.length}`].filter(Boolean).join(". "),
     badge: state.view === "cum" && !useCum ? "per cycle only" : null,
+    foot: spec.foot || null,
     html: true,
     draw: (host) =>
       Charts.bars(host, {
@@ -1010,7 +1020,7 @@ function buildCompareMulti(spec) {
     // the HTML lists size themselves; the charts hold their space until drawn
     height: spec.type === "bars" ? null : side ? Math.max(...heights) : heights.reduce((a, b) => a + b, 0),
     foot: [notFor(missing), spec.type === "stack" && shown.length > 1 ? "Every run's columns on the same scale." : "",
-      spec.type === "bars" && spec.clickable ? `Only ${runLabel(state.run)}'s list opens a domain.` : ""].filter(Boolean).join(" "),
+      spec.type === "bars" && spec.clickable ? `Only ${runLabel(state.run)}'s list opens a domain.` : "", spec.type === "bars" ? spec.foot || "" : ""].filter(Boolean).join(" "),
     draw: (host) => {
       host.textContent = "";
       const wrap = html("div", { class: "multi " + (side ? "multi-side" : "multi-stack") });
@@ -1977,6 +1987,9 @@ function sourceNote(d, keys) {
   const used = keys.filter((k) => d.extraKeySet.has(k));
   const filled = keys.filter((k) => d.filledFrom && k in d.filledFrom);
   if (!used.length && !filled.length) return "";
+  if (used.length && used.every((k) => k.startsWith("text/fasttext_score_bins"))) {
+    return "not logged to W&B; counted from a sample, 1 in 10 English pages of every 10th part of each cycle, scored on the whole page as the crawler scores it (ours, with the crawler's model, where the crawl stored no scores).";
+  }
   const fastTextAfterDedup = used.length && used.every((k) => k.startsWith("pipeline/fasttext_"));
   const aboveCut = used.length && used.every((k) => k.startsWith("pipeline/above_cut_"));
   if (fastTextAfterDedup || aboveCut) {
