@@ -1270,8 +1270,8 @@ function renderFilters() {
   // The picker shows the short names the charts use (RUN_NAMES): the W&B names of the flat-250 quality crawls share a
   // long start and cut off alike in the closed picker. The W&B name, which ends in the crawl job number, is on hover;
   // the W&B id is only added to tell same-named runs apart.
-  const sameName = (r) => RUNS.filter((o) => runLabel(o.id) === runLabel(r.id)).length > 1;
-  const pickName = (r) => (sameName(r) ? `${runLabel(r.id)} (${r.id})` : runLabel(r.id));
+  // Each name carries the run's number (Shlok, 12-03: "keep id next to runs in selection").
+  const pickName = (r) => `${runLabel(r.id)} (${r.id.replace(/^[a-z]+-/, "")})`;
   for (const r of RUNS) {
     runSel.append(html("option", { value: r.id, selected: r.id === state.run, text: pickName(r), title: r.name }));
   }
